@@ -1,6 +1,6 @@
 from decimal import Decimal
 import unittest
-from proteus import Model
+from proteus import Model, Wizard
 from trytond.modules.company.tests.tools import create_company, get_company
 from trytond.modules.account.tests.tools import create_chart, get_accounts
 from trytond.tests.tools import activate_modules
@@ -122,6 +122,25 @@ class Test(unittest.TestCase):
         self.assertEqual(line1.discount, '10%')
         self.assertEqual(line2.discount_formula, '2/+10')
         self.assertEqual(line2.discount, '$2.0000, 10%')
+
+        duplicate, = sale.duplicate()
+        wizard = Wizard('sale.return_sale', [sale])
+        wizard.execute('return_')
+        returned, = Sale.find([('origin', '=', str(sale))])
+        for copied, quantity in [(duplicate, 1), (returned, -1)]:
+            self.assertEqual(copied.sale_discount_formula, '10')
+            line1, line2 = copied.lines
+            self.assertEqual(line2.quantity, quantity)
+            self.assertFalse(line1.discount_formula)
+            self.assertEqual(line1.unit_price, Decimal('10'))
+            self.assertEqual(line2.discount_formula, '2/')
+            self.assertEqual(line2.unit_price, Decimal('8'))
+            copied.click('quote')
+            line1, line2 = copied.lines
+            self.assertEqual(line1.discount_formula, '10')
+            self.assertEqual(line1.unit_price, Decimal('9'))
+            self.assertEqual(line2.discount_formula, '2/+10')
+            self.assertEqual(line2.unit_price, Decimal('7.2'))
 
         sale.click('draft')
 
