@@ -18,28 +18,39 @@ class Sale(metaclass=PoolMeta):
         'discount. It can only contain numeric values, and the symbols '
         '"+" "*" "/" "."')
 
-    @classmethod
-    @ModelView.button
-    def draft(cls, sales):
+    def remove_sale_discount(self, formula):
         Line = Pool().get('sale.line')
 
         to_save = []
-        for sale in sales:
-            if not sale.sale_discount_formula:
+        for line in self.lines:
+            if not line.base_price or not line.discount_formula:
                 continue
-
-            formula = sale.sale_discount_formula
-            for line in sale.lines:
-                if (line.discount_formula and
-                        line.discount_formula.endswith(formula)):
-                    line.discount_formula = (
-                        line.discount_formula[:-len(formula)-1])
-                    line.on_change_discount_formula()
-                    to_save.append(line)
-
+            if line.discount_formula == formula:
+                line.discount_formula = ''
+            elif line.discount_formula.endswith('+' + formula):
+                line.discount_formula = line.discount_formula[:-len(formula)-1]
+            else:
+                continue
+            line.on_change_discount_formula()
+            to_save.append(line)
         if to_save:
             Line.save(to_save)
 
+    @classmethod
+    def copy(cls, sales, default=None):
+        copies = super().copy(sales, default=default)
+        for sale, copy in zip(sales, copies):
+            if (sale.sale_discount_formula and sale.state != 'draft'
+                    and (sale.state != 'cancelled' or sale.quotation_date)):
+                copy.remove_sale_discount(sale.sale_discount_formula)
+        return copies
+
+    @classmethod
+    @ModelView.button
+    def draft(cls, sales):
+        for sale in sales:
+            if sale.sale_discount_formula:
+                sale.remove_sale_discount(sale.sale_discount_formula)
         super().draft(sales)
 
     @classmethod
